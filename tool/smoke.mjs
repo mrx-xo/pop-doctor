@@ -354,7 +354,9 @@ assert(drew("Heelflip") and not drew("Kickflip"), "after a quick heelflip with n
 report[#report + 1] = "a quick pop with no score event after a scored one: the overlay shows the new trick"
 
 -- 3d. the Pop Butler module: off to start with and then it touches nothing; switched on, a weak pop of a flip trick
--- gets the game's "Ollie height (min)" set for that pop and let go at the launch
+-- gets the game's "Ollie height (min)" set for that pop and let go at the launch. A package built without the module
+-- (the release since 2026-11-29: lines under "--#nobutler" run for it, lines under "--#butler" do not) never tunes
+-- the physics, also with a switch saved by a build that had the module, has four tabs and exposes the overlay alone.
 local function weak_kickflip()
     TUNES = {}
     clock += 2000
@@ -368,6 +370,16 @@ local function weak_kickflip()
 end
 reset()
 PLUGIN()
+--#nobutler
+assert(weak_kickflip() == 0 and #TUNES == 0, "this package has no Pop Butler, yet the plugin tuned the physics " .. #TUNES .. " times")
+reset()
+files["settings.json"] = encode({on = true, air = {on = true, cap = false, tricks = {}}})
+PLUGIN()
+assert(weak_kickflip() == 0 and #TUNES == 0, "this package has no Pop Butler, yet a saved switch made it tune the physics " .. #TUNES .. " times")
+assert(tabs == 4, "this package has no Pop Butler, yet its page has " .. tabs .. " tabs")
+--#end
+--#butler
+assert(tabs == 5, "Pop Butler's tab is the fifth, yet the page has " .. tabs .. " tabs")
 assert(weak_kickflip() == 0 and #TUNES == 0, "Pop Butler is off to start with, yet the plugin tuned the physics " .. #TUNES .. " times")
 reset()
 files["settings.json"] = encode({on = true, air = {on = true, cap = false, tricks = {}}})
@@ -376,18 +388,36 @@ local set = weak_kickflip()
 assert(set == 1 and TUNES[1].id == "PhysicsMode.JumpMinHeight" and type(TUNES[1].value) == "number" and TUNES[1].value > 1.5,
     "Pop Butler on: a weak kickflip should lift Ollie height (min) once before the launch, got " .. set .. " sets")
 assert(#TUNES == 2 and TUNES[2].value == nil, "Pop Butler did not let the value go at the launch")
+--#end
 do -- what a tool reaches through reskate.require_plugin("Pop_Doctor"): read, switch off, read back
+    --#nobutler
+    assert(EXPOSED.butler == nil and EXPOSED.trick_pop == nil, "this package has no Pop Butler, yet it exposes butler or trick_pop")
+    --#end
+    --#butler
     assert(type(EXPOSED.butler) == "function" and type(EXPOSED.trick_pop) == "function", "the plugin does not expose butler and trick_pop")
     local was = EXPOSED.butler({})
     assert(was.on == true and was.ceiling == 2.95 and type(was.log) == "table", "exposed butler({}) did not give Pop Butler's state")
     assert(EXPOSED.butler({on = false, ceiling = 3.1}).on == false and EXPOSED.butler(nil).ceiling == 3.1, "exposed butler did not take a setting")
     assert(next(EXPOSED.trick_pop({set = {kickflip = 2.4}}).table) == "kickflip", "exposed trick_pop did not take its table")
+    --#end
     local o = EXPOSED.overlay({corner = "top-right", scale = 1.5})
     assert(o.corner == "top-right" and o.on == true and type(o.recent) == "table" and o.pop_cuts.mid > 0, "exposed overlay did not take a corner or give its state")
     assert(pcall(EXPOSED.overlay, {corner = "middle"}) == false, "exposed overlay took a corner that does not exist")
 end
+--#butler
 report[#report + 1] = string.format("Pop Butler: off, nothing is tuned; on, a weak kickflip gets Ollie height (min) %.2f for that pop (the player's 1.50) and it is let go at the launch", TUNES[1].value)
+--#end
+--#nobutler
+report[#report + 1] = "no Pop Butler in this package: a weak kickflip tunes nothing, also with a saved switch; 4 tabs; the overlay is all it exposes"
+EXPOSED.overlay({corner = "top-right"})
+PRESS = "defaults"
+pages[1].build(make_ui(2))
+PRESS = nil
+assert(EXPOSED.overlay(nil).corner ~= "top-right", "Back to the defaults did not put the overlay's corner back")
+report[#report + 1] = "Back to the defaults: the overlay is reset"
+--#end
 
+--#butler
 -- 3e. "Back to the defaults" (SETTINGS) is the overlay's alone: Pop Butler keeps its switch, its options, what it has
 -- learnt and the table of pop heights, and a pop it has lifted just then keeps its lift up to the launch. Before
 -- 2026-11-25 the button made the whole settings table new: Pop Butler off, every learnt aim gone, and the lift of a pop
@@ -422,6 +452,7 @@ fire("launch", {from = "ollie", velocity = vector.create(0, 2.7, 0), travel_spee
 assert(#TUNES == 2 and TUNES[2].value == nil, "the pop lifted before Back to the defaults was not let go at its launch (" .. #TUNES .. " tunes)")
 FLIP, STRENGTH = nil, nil
 report[#report + 1] = "Back to the defaults: the overlay is reset; Pop Butler keeps its switch, its ceiling, what it learnt and the table, and a lifted pop keeps its lift to the launch"
+--#end
 
 -- 3f. "Back to the defaults" keeps the pop grade cutoffs learnt from the player's pops. Before 2026-11-25 it put them
 -- back to 3.135 / 3.52 and the next graded pop restored the learnt ones from the samples in memory.
@@ -661,6 +692,19 @@ report[#report + 1] = "files written: " .. (#wrote > 0 and table.concat(wrote, "
 return table.concat(report, "\\n")
 `;
 
+// The scenario's lines under "--#butler" run only against a package with plugin/butler.lua, those under "--#nobutler"
+// only against one without (the release), up to the next "--#end". A line left out stays as an empty line, so a
+// reported line number still fits.
+const HAS_BUTLER = fs.existsSync(path.join(pkg, "plugin", "butler.lua"));
+let keepLine = true;
+const scenarioHere = scenario.split("\n").map((line) => {
+  const mark = line.trim();
+  if (mark === "--#butler") { keepLine = HAS_BUTLER; return ""; }
+  if (mark === "--#nobutler") { keepLine = !HAS_BUTLER; return ""; }
+  if (mark === "--#end") { keepLine = true; return ""; }
+  return keepLine ? line : "";
+}).join("\n");
+
 // require(name): the plugin's other files beside main.lua (plugin/butler.lua ...), each run once, as the game does it
 const moduleFiles = fs.readdirSync(path.join(pkg, "plugin")).filter((n) => /\.luau?$/.test(n) && n !== "main.lua").sort();
 const moduleAt = []; // where each module's text sits in the chunk: [file, first line, lines]
@@ -682,7 +726,7 @@ head += `local function require(name)
     return LOADED[name]
 end
 `;
-const chunk = head + "\nlocal function PLUGIN()\n" + source + "\nend\n" + scenario;
+const chunk = head + "\nlocal function PLUGIN()\n" + source + "\nend\n" + scenarioHere;
 const offset = head.split("\n").length; // a reported line minus this is the line in main.lua
 const vm = await LuauState.createAsync({ print: console.log });
 try {

@@ -1,13 +1,17 @@
 #!/usr/bin/env node
 // build.mjs: the two downloads out of this folder, checked against the store's and the game's rules.
 //
-//   node tool/build.mjs
+//   node tool/build.mjs             the release: what the store gets
+//   node tool/build.mjs --butler    my own build, with the Pop Butler module in. Never for the store.
 //
-// mod/ is the plugin exactly as the game loads it and as the store gets it: nothing is generated, it is checked,
-// copied and zipped. The relay is a download of its own: the game refuses a plugin folder that holds a program.
+// mod/ is the plugin as it is written. The release is a copy of it with Pop Butler left out (2026-11-29: the module
+// is not finished): no plugin/butler.lua, none of the lines main.lua keeps between "--#butler" and "--#end", and no
+// skater.control among the permissions. Every check below runs on that copy, so it is the release that is checked.
+// The relay is a download of its own: the game refuses a plugin folder that holds a program.
 //
-//   dist/<name>/                  a copy of mod/
+//   dist/<name>/                  the release
 //   dist/<name>-<version>.zip     the same, zipped for Thunderstore (the store's files at the top)
+//   dist/<name>_with_Butler/      --butler: a copy of mod/ as it is, and its zip beside it
 //   dist/<name>_Relay/            relay/: the relay, the .cmd that starts it, README.txt
 //   dist/<name>_Relay-<version>.zip
 //
@@ -33,7 +37,8 @@ const manifest = json(path.join(MOD, "manifest.json"));
 const plugin = json(path.join(MOD, "reskate-plugin.json"));
 const NAME = manifest.name, VERSION = manifest.version_number;
 const TITLE = String(NAME).replace(/_/g, " ");
-const PKG = path.join(DIST, NAME);
+const WITH_BUTLER = process.argv.includes("--butler");
+const PKG = path.join(DIST, WITH_BUTLER ? NAME + "_with_Butler" : NAME);
 const RELAY = path.join(DIST, NAME + "_Relay");
 
 // ---- the store's rules (docs.reskate.dev/mods/thunderstore) ---------------------------------------------------
@@ -45,11 +50,40 @@ if (!Array.isArray(manifest.dependencies)) fail("manifest.json dependencies: a l
 if (plugin.entry !== "plugin/main.lua") fail("reskate-plugin.json entry: plugin/main.lua");
 if (!Array.isArray(plugin.permissions)) fail("reskate-plugin.json permissions: a list");
 
+// ---- the plugin folder: a copy of mod/, with Pop Butler left out unless this is --butler -----------------------------
+fs.rmSync(PKG, { recursive: true, force: true });
+fs.cpSync(MOD, PKG, { recursive: true });
+if (!WITH_BUTLER) {
+  const dir = path.join(PKG, "plugin");
+  if (!fs.existsSync(path.join(dir, "butler.lua"))) fail("mod/plugin/butler.lua is gone: is this still the project with Pop Butler in it?");
+  fs.rmSync(path.join(dir, "butler.lua"));
+  for (const n of fs.readdirSync(dir).filter((f) => /\.luau?$/.test(f))) {
+    const out = [];
+    let open = 0;
+    read(path.join(dir, n)).split("\n").forEach((line, i) => {
+      const mark = line.trim();
+      if (mark === "--#butler") { if (open) fail(`plugin/${n}:${i + 1} --#butler inside --#butler`); open = i + 1; }
+      else if (mark === "--#end") { if (!open) fail(`plugin/${n}:${i + 1} --#end with no --#butler before it`); open = 0; }
+      else if (!open) out.push(line);
+    });
+    if (open) fail(`plugin/${n}:${open} --#butler is never closed`);
+    const left = out.findIndex((l) => /butler/i.test(l));
+    if (left >= 0) fail(`the release's plugin/${n} still says butler (its line ${left + 1}): ${out[left].trim().slice(0, 100)}`);
+    fs.writeFileSync(path.join(dir, n), out.join("\n"));
+  }
+  const pj = path.join(PKG, "reskate-plugin.json");
+  const asked = read(pj);
+  const without = asked.replace(/"skater\.control",\s*/, "");
+  if (without === asked) fail("reskate-plugin.json: skater.control is not there to be left out of the release");
+  fs.writeFileSync(pj, without);
+  plugin.permissions = json(pj).permissions;
+}
+
 // ---- main.lua: every call is covered by a permission asked for, every permission asked for is used -----------------
 // main.lua and the modules beside it (plugin/butler.lua ...), as one text: a line number counts on from main.lua's
-const luaFiles = ["main.lua", ...fs.readdirSync(path.join(MOD, "plugin")).filter((n) => /\.luau?$/.test(n) && n !== "main.lua").sort()];
-for (const n of luaFiles) if (fs.statSync(path.join(MOD, "plugin", n)).size > 1024 * 1024) fail(`plugin/${n} is over 1 MB`);
-const lua = luaFiles.map((n) => read(path.join(MOD, "plugin", n))).join("\n");
+const luaFiles = ["main.lua", ...fs.readdirSync(path.join(PKG, "plugin")).filter((n) => /\.luau?$/.test(n) && n !== "main.lua").sort()];
+for (const n of luaFiles) if (fs.statSync(path.join(PKG, "plugin", n)).size > 1024 * 1024) fail(`plugin/${n} is over 1 MB`);
+const lua = luaFiles.map((n) => read(path.join(PKG, "plugin", n))).join("\n");
 const BASE = new Set(["log", "time", "on", "json", "package", "id", "api_version", "expose", "require_plugin"]);
 const AREA = { files: "files", animation: "skater.animation", menu: "menu" };
 // reading the skater and the physics is skater.read; these change them and need skater.control (api_skater.md)
@@ -102,10 +136,8 @@ if (!relayReadme.startsWith(`${TITLE} relay ${VERSION}\n`)) fail(`relay/README.t
 const icon = fs.readFileSync(path.join(MOD, "icon.png"));
 if (icon.readUInt32BE(16) !== 256 || icon.readUInt32BE(20) !== 256) fail("mod/icon.png must be 256 x 256");
 
-// ---- the plugin folder: a copy of mod/. The game's own check: it never holds a program ("Packages that are refused")
-fs.rmSync(PKG, { recursive: true, force: true });
+// ---- the game's own check on the plugin folder: it never holds a program ("Packages that are refused") -------------
 fs.rmSync(RELAY, { recursive: true, force: true });
-fs.cpSync(MOD, PKG, { recursive: true });
 const REFUSED = new Set([".exe", ".dll", ".sys", ".scr", ".com", ".cpl", ".msi", ".msp", ".bat", ".cmd", ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta", ".lnk", ".pif", ".reg"]);
 let files = 0, bytes = 0;
 (function walk(dir) {
@@ -184,7 +216,7 @@ function zip(dir, out) {
   return names;
 }
 const sha = (p) => crypto.createHash("sha256").update(fs.readFileSync(p)).digest("hex");
-const pkgZip = path.join(DIST, `${NAME}-${VERSION}.zip`);
+const pkgZip = path.join(DIST, WITH_BUTLER ? `${NAME}_with_Butler-${VERSION}.zip` : `${NAME}-${VERSION}.zip`);
 const relayZip = path.join(DIST, `${NAME}_Relay-${VERSION}.zip`);
 const entries = zip(PKG, pkgZip);
 for (const top of ["manifest.json", "icon.png", "README.md", "reskate-plugin.json"]) if (!entries.includes(top)) fail(`${pkgZip} lacks ${top} at its top`);
@@ -195,6 +227,7 @@ zip(RELAY, relayZip);
 const smoke = spawnSync(process.execPath, [path.join(ROOT, "tool", "smoke.mjs"), PKG], { encoding: "utf8" });
 const smokeOut = (smoke.stdout + smoke.stderr).trim();
 
+console.log(WITH_BUTLER ? "MY OWN BUILD, with Pop Butler in. Not for the store." : "THE RELEASE: Pop Butler left out.");
 console.log(`plugin  ${path.relative(ROOT, PKG)}  ${files} files, ${(bytes / 1024).toFixed(0)} KB, ${lua.split("\n").length} lines of Luau`);
 console.log(`        permissions: ${plugin.permissions.join(", ")}`);
 console.log(`        fonts: ${fonts.map((f) => f.name).join(", ")}`);

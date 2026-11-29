@@ -7,7 +7,7 @@ animation that played, its pack and the pop grade. What a player reads about it 
 
 | Folder | Holds |
 |---|---|
-| `mod/` | The plugin exactly as the game loads it and as the store gets it: `plugin/main.lua`, the font pictures in `text/`, the two manifests, the icon, the store page and the changelog |
+| `mod/` | The plugin as it is written: `plugin/main.lua`, the font pictures in `text/`, the two manifests, the icon, the store page and the changelog. It holds the Pop Butler module (`plugin/butler.lua`), which is not finished: the release build leaves it out |
 | `relay/` | The relay, a small Node.js program that runs beside the game, the `.cmd` and `.sh` that start it and its README. A download of its own: the game refuses a plugin folder that holds a program |
 | `tool/` | `build.mjs`, `smoke.mjs`, and the two scripts that draw the font pictures and the icon |
 | `dist/` | What `build.mjs` writes. Not kept in git |
@@ -17,7 +17,8 @@ animation that played, its pack and the pop grade. What a player reads about it 
 ```
 npm install                  once: the Luau VM the smoke test runs in
 node tool/smoke.mjs          load mod/ against a stand-in for the game and walk it through a session
-node tool/build.mjs          check mod/ against the store's and the game's rules, write the two zips, smoke test them
+node tool/build.mjs          the release: mod/ without Pop Butler, checked against the store's and the game's rules, the two zips, smoke tested
+node tool/build.mjs --butler my own build, Pop Butler in: dist/Pop_Doctor_with_Butler. Never for the store
 node tool/butler-test.mjs    the Pop Butler module alone, through pops and what it learns
 node relay/pop-doctor-relay.mjs      the relay, straight from here
 bash tool/relay-test.sh relay/pop-doctor-relay.mjs      the relay against stand-in game folders (macOS, Linux)
@@ -25,6 +26,11 @@ bash tool/relay-test.sh relay/pop-doctor-relay.mjs      the relay against stand-
 
 The name, version, description and website are `mod/manifest.json`. The permissions are `mod/reskate-plugin.json`:
 the build stops when the plugin calls something they do not cover, and when one of them is not used.
+
+Pop Butler is left out of the release until it is finished (2026-11-29). In `main.lua` every line that belongs to it
+sits between `--#butler` and `--#end`. The release build drops those lines, `plugin/butler.lua` and the
+`skater.control` permission, stops when the word butler is still in what is left, and runs every check and the smoke
+test on that copy. The smoke test has lines of its own for each kind of package (`--#butler`, `--#nobutler`).
 
 ## Where the plugin is written
 

@@ -63,7 +63,7 @@ local TITLE_PX = {22, 44, 44 * 30 / 17, 40}
 local TITLE_FONT = {"heading", "title", "title_large", "heading"}
 local TEXT_FONTS = {}   -- text/fonts.json: {{name, folder}, ...}; the "image" face's font choices
 local TEXT_IMAGES = {}  -- folder -> manifest (text -> {file, w, h, em}); loaded at start, empty without the pictures
--- The user's saved setup, shared by first load and the reset button, which keeps DEFAULTS_KEEP: what is Pop Butler's
+-- The user's saved setup, shared by first load and the reset button, which keeps DEFAULTS_KEEP: what is another module's
 -- (air, trick_pop) and what was learnt from the player's pops (the pop grade cutoffs).
 local DEFAULTS_KEEP = {"air", "trick_pop", "pop_cut_mid", "pop_cut_high", "pop_cut_mid_own", "pop_cut_high_own"}
 local function default_settings()
@@ -79,8 +79,10 @@ local function default_settings()
         pack_style = 2,        -- one colour
         pack_colour = {r = 0.4768815040588379, g = 0.010944285430014133, b = 0.010944285430014133},
         pack_colours = {},     -- pack name -> {r, g, b}: the player's own picks under "per pack"; none to start with
+        --#butler
         air = {on = false, cap = false, tricks = {}}, -- the Pop Butler module, off to start with (plugin/butler.lua; its cfg fills in the rest)
         trick_pop = {},        -- game trick id -> an Ollie height (min) of its own; no page sets it, only a tool (see reskate.expose below)
+        --#end
         packs_all = false,     -- the per-pack card lists every pack the relay knows, not only the ones seen this session
         grade_style = 2,       -- letter: L / M / H / G
         title_face = 4,        -- index into TITLE_FACES: clean (heading 22 px), brush (title 44 px), brush large (77.6 px), image
@@ -387,6 +389,7 @@ reskate.on("tick", function()
     ground.seen, ground.seen_at = name and string.lower(name) or nil, now()
 end)
 
+--#butler
 -- ---- the Pop Butler module: plugin/butler.lua -----------------------------------------------
 -- Off until the player switches it on (MODULES, or its own tab). On, it sets the game's "Ollie height (min)" for one
 -- pop at a time so a flip trick gets the air its animation lands from, and lets it go at the launch. Off, its tick
@@ -397,12 +400,15 @@ reskate.on("tick", function()
     pcall(butler.pop_tick)
     pcall(butler.tick)
 end)
--- For tools: reskate.require_plugin("Pop_Doctor") in another plugin gives these three. StudioBridge's ops "overlay",
--- "air" and "trick_pop" hand their argument on, so its test rounds set and read them as they did when they lived there.
+--#end
+-- For tools: reskate.require_plugin("Pop_Doctor") in another plugin gives what is exposed here. StudioBridge's ops of
+-- the same names hand their argument on, so its test rounds set and read them as they did when they lived there.
 --   overlay [{on, corner, layout, title_face, grade_style, pack_style, scale, backing, clear}]: the block's settings by
 --     name or number; clear forgets the last jumps. Gives back the settings and the last jumps as the overlay saw them.
+--#butler
 --   butler [{"on": true, "cap": false, "reset": "kickflip" | "all", "set": {"kickflip": {"aim": 2.9}}, "ceiling"|"start"|"step"|...: n}]
 --   trick_pop [{"set": {"360flip": 2.7}}]: the per-trick pop heights (they act only while Pop Butler is off)
+--#end
 reskate.expose({
     overlay = function(a)
         if type(a) ~= "table" then a = {} end
@@ -450,6 +456,7 @@ reskate.expose({
                 layout = LAYOUTS[settings.layout], grade_style = GRADE_STYLES[settings.grade_style],
                 colours = {low = settings.colour_low, mid = settings.colour_mid, high = settings.colour_high, grind = settings.colour_grind}}
     end,
+    --#butler
     butler = function(a)
         if type(a) ~= "table" then a = {} end
         local pop, air = butler.pop, butler.air
@@ -486,6 +493,7 @@ reskate.expose({
         return {table = settings.trick_pop, held = pop.held, sets = pop.sets, reads = pop.reads, read_ms_each = pop.reads and pop.reads > 0 and pop.read_ms / pop.reads or nil,
             log = pop.log, now = now()}
     end,
+    --#end
 })
 
 -- ---- events -------------------------------------------------------------------------------
@@ -493,12 +501,14 @@ reskate.on("trick_landed", function(e)
     hud.trick = {name = e.name, ms = e.ms, points = e.points, multiplier = e.multiplier, at = now()}
 end)
 reskate.on("launch", function(e)
+    --#butler
     do -- Pop Butler: what it held for this pop is let go now, and the flight is followed to its landing
         local held = butler.pop.held
         if held then pcall(butler.release, "launch", e.velocity and e.velocity.y) end
         butler.pop.block = butler.pop.seen
         pcall(butler.launch, e, held)
     end
+    --#end
     hud.launch = {from = e.from, up = e.velocity.y, along = e.travel_speed, at = now(), after = hud.landing and hud.landing.at}
     -- the trick the game has in mind as it leaves the ground; else what the last tick on the ground read of it
     pcall(flip_sample, hud.launch)
@@ -1029,7 +1039,10 @@ local function tuned()
 end
 
 local tab = 1
-local TABS = {"MODULES", "SETTINGS", "HISTORY", "MISC", "POP BUTLER"}
+local TABS = {"MODULES", "SETTINGS", "HISTORY", "MISC"}
+--#butler
+TABS[#TABS + 1] = "POP BUTLER"
+--#end
 
 -- MODULES: the plugin's parts, each with a switch of its own (2026-11-25). Pop Grader, the block in the corner, is
 -- the first: hud.on is its switch, saved as "on" (it was "Show the overlay" on SETTINGS).
@@ -1038,12 +1051,15 @@ local function modules_tab(ui)
     local was = hud.on
     hud.on = ui:toggle("on", "Pop Grader", hud.on)
     ui:note("Pop Grader: the block in the corner with the trick you just did, the animation that played, its pack and the pop grade. Its options are on SETTINGS, your last jumps on HISTORY.")
+    if hud.on ~= was then save_settings() end
+    --#butler
     local cfg = butler.cfg()
     local butler_was = cfg.on
     cfg.on = ui:toggle("butler_on", "Pop Butler", cfg.on)
     ui:note("Pop Butler: lifts a flip trick's pop just enough for the trick to land itself, so no flip is cut short. It changes your pop for that one pop only, never your own settings. Its options and what it has learnt are on POP BUTLER. Off to start with.")
     if cfg.on ~= butler_was and not cfg.on and butler.pop.held and butler.pop.held.air then pcall(butler.release, "Pop Butler switched off") end
-    if hud.on ~= was or cfg.on ~= butler_was then save_settings() end
+    if cfg.on ~= butler_was then save_settings() end
+    --#end
 end
 
 local function settings_tab(ui)
@@ -1122,9 +1138,11 @@ local function settings_tab(ui)
     ui:card("RESET")
     if ui:button("defaults", "Back to the defaults") then
         -- How the overlay looks, and nothing that was learnt or belongs to another module. Kept as they are:
+        --#butler
         -- - Pop Butler's settings (settings.air: its switch, its options, every aim it has learnt) and the table of pop
         --   heights (settings.trick_pop). Before 2026-11-25 the whole table was made new: Pop Butler off and all it had
         --   learnt gone. ("Forget what was learnt" is on its own tab.)
+        --#end
         -- - the pop grade cutoffs learnt from the game's own grades (pop_cut_*). They were put back to 3.135 / 3.52 and
         --   the next graded pop brought the learnt ones back from the samples in memory (cal): a reset for one pop.
         local kept = {}
@@ -1223,7 +1241,10 @@ reskate.menu.page("Pop Doctor", function(ui)
     elseif tab == 2 then settings_tab(ui)
     elseif tab == 3 then history_tab(ui)
     elseif tab == 4 then misc_tab(ui)
-    else butler.tab(ui, {info = info, fmt = fmt, title_case = title_case}) end
+    --#butler
+    elseif tab == 5 then butler.tab(ui, {info = info, fmt = fmt, title_case = title_case})
+    --#end
+    end
 end)
 
 load_settings()
