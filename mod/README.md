@@ -1,6 +1,6 @@
 # Pop Doctor
 
-Pop tools for ReSkate, as modules you switch on and off. Pop Grader is the first one.
+Pop tools for ReSkate & Reskate Animator, as modules you switch on and off. Pop Grader is the first one.
 Pop Butler, a module that lifts lazy flip pops so they land clean, is still being built. It is not in this version:
 it ships as a Thunderstore update once it is done.
 
@@ -18,6 +18,10 @@ A customizable display in the corner of your screen that tells you:
 
 An F2 page holds every setting and the details of your last 10 jumps.
 
+### Why?
+
+when I was testing out different tricks from different packs, I found it really annoying to have to go into the animator, or even f2 menu to see what pack the last trick that I did came from, or what pop it was, especially when setting different animations for L,M and H. Also will be useful when wanting to confirm that different animations play for fakie and switch etc.
+
 ## You need two things
 
 1. This plugin.
@@ -26,8 +30,8 @@ An F2 page holds every setting and the details of your last 10 jumps.
 Download the relay: https://github.com/mrx-xo/pop-doctor/releases/latest (the file named Pop_Doctor_Relay, under Assets).
 
 The relay needs Node.js 18 or newer: https://nodejs.org (the LTS installer, all defaults).
-
-Why a relay: a plugin can only read its own data folder. What the Animator Studio plays is written in the game's log,
+### Why do I need a relay?
+A plugin can only read its own data folder. What the Animator Studio plays is written in the game's log,
 and the pack names are in your ReSkate.Tricks folder. The relay reads those and hands them to the plugin.
 It reads ReSkate.log, ReSkate.Tricks and the trainer's settings file. It writes studio.json in this
 plugin's data folder and remembers the game folder in %LOCALAPPDATA%\ReSkate\pop-doctor-relay.json
