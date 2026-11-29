@@ -92,7 +92,13 @@ local function air_cfg() -- settings.air with every field there
     if type(a.tight) ~= "number" then a.tight = 0.03 end   -- only for entries learnt before the two-sided rule (air_aim)
     if type(a.margin) ~= "number" then a.margin = 0.015 end -- the same
     if type(a.down) ~= "number" then a.down = 0.04 end     -- a let go at the aim: the aim comes down this far, m/s
-    if type(a.fine) ~= "number" then a.fine = 0.002 end    -- a clean landing at the aim: it goes up this far. down / fine = pops to a let go
+    if type(a.fine) ~= "number" then a.fine = 0.001 end    -- a clean landing at the aim: it goes up this far. down / fine = pops to a let go
+    -- 0.002 until 2026-11-25 (one let go in 20 pops): a kickflip then had a little more air than its flip needs too often.
+    -- No control sets it, so a saved 0.002 is that default: halved once (a.rule marks it done).
+    if a.rule ~= 2 then
+        if a.fine == 0.002 then a.fine = 0.001 end
+        a.rule = 2
+    end
     if type(a.near) ~= "number" then a.near = 0.02 end     -- a takeoff this close to the aim is a pop "at the aim"
     if type(a.flat) ~= "number" then a.flat = 0.01 end     -- a landing this close to the takeoff's height is learnt from, m (was 0.03)
     if type(a.a) ~= "number" then a.a = 2.686 end          -- the takeoff law, kept up to date from every flat pop
@@ -251,9 +257,9 @@ local function air_commit(fl, t)
         local up = math.floor(fl.up * 1000 + 0.5) / 1000
         -- The two-sided rule (2026-11-24). Every flat pop moves the aim a little, both ways: a let go at the aim brings it
         -- down by cfg.down, a clean landing at the aim takes it up by cfg.fine. So it rests where about one pop in
-        -- down / fine (20) is let go, and a fluke landing is paid back in as many clean pops. Until a trick's first let
-        -- go the steps up are cfg.step (the search); after 20 clean pops in a row they double every 10, so an aim that
-        -- sits far too low climbs back. Before: lo / hi were the best and the worst landing EVER seen, and one let go
+        -- down / fine (40; 20 until 2026-11-25) is let go, and a fluke landing is paid back in as many clean pops. Until a
+        -- trick's first let go the steps up are cfg.step (the search); after down / fine clean pops in a row (one let go
+        -- paid back in full) they double every 10, so an aim that sits far too low climbs back. Before: lo / hi were the best and the worst landing EVER seen, and one let go
         -- pulled the limit down for good (the FS shuv of 2026-11-24). lo / hi are now the last of each, for the page.
         local aim = air_aim(cfg, e)
         if let_go then
@@ -267,7 +273,8 @@ local function air_commit(fl, t)
             local run = type(e.ok) == "number" and e.ok or 0
             if math.abs(up - aim) <= cfg.near then
                 local searching = (type(e.go) == "number" and e.go or 0) == 0
-                aim += searching and cfg.step or math.min(cfg.fine * 2 ^ math.max(0, math.floor(run / 10) - 1), cfg.down)
+                local paid = math.floor(cfg.down / cfg.fine + 0.5) -- clean pops that pay one let go back
+                aim += searching and cfg.step or math.min(cfg.fine * 2 ^ math.max(0, math.floor((run - paid) / 10) + 1), cfg.down)
             elseif up > aim then -- landed itself from well over the aim: half the way there, a search step at most
                 aim += math.min((up - aim) / 2, cfg.step)
             end -- a clean landing well under the aim says nothing

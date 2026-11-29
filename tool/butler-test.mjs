@@ -7,8 +7,8 @@
 //   node tool/test/butler-test.mjs            mod/
 //
 // It pins down the two-sided rule (2026-11-24): the search, what is not learnt from, the FS shuv case of that morning
-// (one let go costs 0.04 m/s and is paid back in 20 clean pops; the rule before it left the aim 0.08 lower for good),
-// an aim that sits far too low climbing back, a noisy limit (about one let go in 20 pops), entries learnt before the rule.
+// (one let go costs 0.04 m/s and is paid back in 40 clean pops; the rule before it left the aim 0.08 lower for good),
+// an aim that sits far too low climbing back, a noisy limit (about one let go in 40 pops), entries learnt before the rule.
 // And that what is held over the player's value is always let go (2026-11-25): its module switched off under it, the
 // trick on the ground no longer the one it was set for, a let go that fails.
 // It is a stand-in, not the game: it says nothing about how a landing looks.
@@ -76,7 +76,7 @@ end
 local butler = MODULE()(env)
 local pop, air = butler.pop, butler.air
 local report = {}
-local function near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.0021 end
+local function near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 0.0006 end
 local function tick(n)
     for _ = 1, (n or 1) do
         clock += 1000 / 60
@@ -122,7 +122,7 @@ local function entry(k) return SETTINGS.air.tricks[k] or {} end
 local function aim_of(k) return butler.target(butler.cfg(), k) end
 local OLLIE, KICK, HEEL, SHUV, VARIAL, HARD = 1, 2, 3, 4, 5, 6
 
--- 1. the search: steps of 0.08 up to the first let go, then down 0.04 and fine steps of 0.002
+-- 1. the search: steps of 0.08 up to the first let go, then down 0.04 and fine steps of 0.001
 local up, aimed = do_pop(KICK, 0.10, 24, 21)
 assert(near(aimed, 2.70) and near(up, 2.70), "first pop: aimed " .. tostring(aimed) .. ", left at " .. tostring(up))
 assert(TUNES[1] == "2.399" and TUNES[2] == "let go", "first pop set " .. tostring(TUNES[1]) .. " then " .. tostring(TUNES[2]))
@@ -135,9 +135,9 @@ up, aimed = do_pop(KICK, 0.10, 26, 21, 25)
 assert(near(aimed, 2.86) and near(entry("kickflip").aim, 2.82) and entry("kickflip").ok == 0 and entry("kickflip").go == 1, "a let go: 0.04 down, got " .. tostring(entry("kickflip").aim))
 assert(air.last.verdict == "let go: the game's own landing", "verdict of a let go: " .. air.last.verdict)
 up, aimed = do_pop(KICK, 0.10, 24, 21)
-assert(near(aimed, 2.82) and near(entry("kickflip").aim, 2.822), "past the search: 0.002 a clean pop, got " .. tostring(entry("kickflip").aim))
+assert(near(aimed, 2.82) and near(entry("kickflip").aim, 2.821), "past the search: 0.001 a clean pop, got " .. tostring(entry("kickflip").aim))
 assert(near(entry("kickflip").lo, 2.82) and near(entry("kickflip").hi, 2.86), "the last clean landing and the last let go are kept for the page")
-report[#report + 1] = "the search: 2.70, 2.78, 2.86 (let go), then 2.82 and 0.002 up with every clean pop"
+report[#report + 1] = "the search: 2.70, 2.78, 2.86 (let go), then 2.82 and 0.001 up with every clean pop"
 
 -- 2. what is not learnt from, and pops that are not at the aim
 local before = entry("kickflip").n
@@ -163,12 +163,12 @@ report[#report + 1] = "not learnt from: a landing 2 cm lower, an ollie. A mid po
 SETTINGS.air.tricks.heelflip = {lo = 2.548, hi = 2.573, n = 198, ok = 2, conf = 1}
 assert(near(aim_of("heelflip"), 2.533), "an entry of the rule before starts where that rule aimed: " .. tostring(aim_of("heelflip")))
 up, aimed = do_pop(HEEL, 0.10, 24, 21)
-assert(near(aimed, 2.533) and near(entry("heelflip").aim, 2.535) and entry("heelflip").go == 1, "a settled trick: 0.002 up, got " .. tostring(entry("heelflip").aim))
+assert(near(aimed, 2.533) and near(entry("heelflip").aim, 2.534) and entry("heelflip").go == 1, "a settled trick: 0.001 up, got " .. tostring(entry("heelflip").aim))
 up, aimed = do_pop(HEEL, 0.10, 25, 21, 25)
-assert(near(entry("heelflip").aim, 2.495) and entry("heelflip").ok == 0, "one let go at 2.535: the aim is " .. tostring(entry("heelflip").aim) .. " (the rule before: 2.453, for good)")
-for _ = 1, 20 do do_pop(HEEL, 0.10, 24, 21) end
-assert(near(entry("heelflip").aim, 2.535), "20 clean pops pay one let go back: " .. tostring(entry("heelflip").aim))
-report[#report + 1] = "the FS shuv case: aim 2.535, one let go, 2.495; 20 clean pops later 2.535 again (the rule before: 2.453 and stuck)"
+assert(near(entry("heelflip").aim, 2.494) and entry("heelflip").ok == 0, "one let go at 2.534: the aim is " .. tostring(entry("heelflip").aim) .. " (the rule before: 2.453, for good)")
+for _ = 1, 40 do do_pop(HEEL, 0.10, 24, 21) end
+assert(near(entry("heelflip").aim, 2.534), "40 clean pops pay one let go back: " .. tostring(entry("heelflip").aim))
+report[#report + 1] = "the FS shuv case: aim 2.534, one let go, 2.494; 40 clean pops later 2.534 again (the rule before: 2.453 and stuck)"
 
 -- 4. an aim that sits far too low (a limit dragged down by the rule before) climbs back: the steps double
 SETTINGS.air.tricks.varialkickflip = {hi = 2.533, n = 201, ok = 0, conf = 1}
@@ -179,7 +179,7 @@ while entry("varialkickflip").aim == nil or entry("varialkickflip").aim < 2.80 d
     pops += 1
     assert(pops < 200, "the aim does not climb: " .. tostring(entry("varialkickflip").aim) .. " after 200 clean pops")
 end
-assert(pops >= 40 and pops <= 60, "from 2.49 to 2.80 in " .. pops .. " clean pops (expected 40 to 60)")
+assert(pops >= 70 and pops <= 90, "from 2.49 to 2.80 in " .. pops .. " clean pops (expected 70 to 90)")
 report[#report + 1] = "a dragged-down aim climbs back: 2.49 to 2.80 in " .. pops .. " clean pops"
 
 -- 5. a noisy limit: this trick is let go above 2.80 m/s, give or take 0.03 from pop to pop
@@ -196,9 +196,17 @@ for i = 1, 500 do
     end
 end
 local rate, mean = goes / counted, sum / counted
-assert(rate > 0.02 and rate < 0.09, string.format("a noisy limit: %.1f %% of the pops were let go (expected 2 to 9)", rate * 100))
+assert(rate > 0.01 and rate < 0.05, string.format("a noisy limit: %.1f %% of the pops were let go (expected 1 to 5)", rate * 100))
 assert(mean > 2.70 and mean < 2.80, string.format("a noisy limit at 2.80: the pops left at %.3f on average", mean))
 report[#report + 1] = string.format("a noisy limit at 2.80 +- 0.03: pops leave at %.3f on average, %d of %d let go (1 in %.0f)", mean, goes, counted, counted / math.max(1, goes))
+
+-- 5b. a save from before 2026-11-25 holds the step of then (0.002, one let go in 20): halved once, and only once
+SETTINGS.air.fine, SETTINGS.air.rule = 0.002, nil
+assert(butler.cfg().fine == 0.001 and SETTINGS.air.rule == 2, "a saved step of 0.002 was kept: " .. tostring(SETTINGS.air.fine))
+SETTINGS.air.fine = 0.002
+assert(butler.cfg().fine == 0.002, "a step set after the change was halved again")
+SETTINGS.air.fine = 0.001
+report[#report + 1] = "a saved step of 0.002 (one let go in 20) becomes 0.001 once"
 
 -- 6. the switches
 SETTINGS.air.on = false
@@ -228,7 +236,7 @@ butler.tab(ui, {info = function(u, label, value) rows[#rows + 1] = tostring(labe
     fmt = function(n, places) return n == nil and "-" or string.format("%." .. (places or 1) .. "f", n) end,
     title_case = function(s) return s and (s:sub(1, 1):upper() .. s:sub(2)) or nil end})
 local found = false
-for _, r in ipairs(rows) do if r:find("^Heelflip: aim 2%.5%d m/s | last landed itself 2%.5%d, last let go 2%.5%d %(220 pops%)$") then found = true end end
+for _, r in ipairs(rows) do if r:find("^Heelflip: aim 2%.5%d m/s | last landed itself 2%.5%d, last let go 2%.5%d %(240 pops%)$") then found = true end end
 assert(found, "the LEARNT row of the heelflip: " .. table.concat(rows, " | "))
 report[#report + 1] = "the POP BUTLER tab draws " .. #rows .. " rows"
 
